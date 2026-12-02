@@ -75,8 +75,8 @@ Use `stow-cm status --fix` to automatically repair `MISSING` links by recreating
 
 `-n` / `--dry-run` is a global flag that previews what would happen without actually modifying the filesystem. It works with all mutation commands (`install`, `remove`, `reload`, `clean`, `adopt`):
 
-- **install**: shows the link plan and init script, but creates no symlinks, writes no track file, and skips script execution
-- **remove**: shows which links would be removed and which clear script would run
+- **install**: shows the link plan and pre_init / post_init hooks, but creates no symlinks, writes no track file, and skips hook execution
+- **remove**: shows which links would be removed and which pre_clear / post_clear hooks would run
 - **reload**: shows both the remove and install plans
 - **clean**: shows orphaned symlinks that would be cleaned up
 - **adopt**: shows which files would be moved and which links would be created
@@ -114,7 +114,7 @@ yay -S stow-cm-nightly-bin
 # PACK_NAME: represents the last level of the package path.
 
 # Custom pack name (default: the last level of the pack directory).
-# It replaces ${PACK_NAME} in target / encrypted paths and the init/clear script env.
+# It replaces ${PACK_NAME} in target / encrypted paths and the hook script env.
 # Set it in the pack's stow-cm.toml only — a `name` in the common config is inherited by every pack.
 # name = 'my-pack'
 
@@ -158,17 +158,20 @@ fold = true
 #       Use `remove` to uninstall copy-mode packs.
 mode = 'symlink'
 
-[init]
+# lifecycle hooks, a non-zero exit aborts the command.
+# install/adopt: pre_init -> link -> post_init
+# remove/clean:  pre_clear -> unlink -> post_clear
+# reload:        pre_clear -> reload -> post_init (links change in one plan, no hook in between)
+[pre_init]
 type = '[Bin/Python/Make/Lua/Shell/ShellStr]'
 # Bin/Shell/Python/Make/Lua: file path relate on the pack
 # ShellStr: string
 content = 'pack_sub_path/to'
 
-[clear]
+[post_init]
 type = '[Bin/Python/Make/Lua/Shell/ShellStr]'
 # Bin/Shell/Python/Make/Lua: file path relate on the pack
 # ShellStr: string
-# content = 'pack_sub_path/to'
 content = '''
 echo ${PACK_ID}
 echo ${PACK_NAME}
@@ -176,6 +179,14 @@ if [ -d /path/to ]; then
   rm -rf /path/to
 fi
 '''
+
+[pre_clear]
+type = 'Shell'
+content = 'pre-clear.sh'
+
+[post_clear]
+type = 'ShellStr'
+content = 'rm -rf ~/.cache/my-pack'
 
 [encrypted]
 # Enable inline encryption/decryption (default: false)
@@ -205,7 +216,7 @@ key_path = '/path/to/key'
 
 - [x] ignore
 - [x] override
-- [x] init/clear script
+- [x] pre/post init/clear hooks
 - [x] valid conflict before install
 - [x] protect mode (don't execute in non stow dir)
 - [x] if target is none just skip stow dir

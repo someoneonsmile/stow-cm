@@ -1,7 +1,7 @@
 # stow-cm config for __PACK_NAME__
 
 # custom pack name (default: pack directory name); replaces ${PACK_NAME}
-# in target / encrypted paths and the init/clear script env
+# in target / encrypted paths and the hook script env
 # name = 'my-pack'
 
 # target inherits from global config (default: __TARGET_RAW__)
@@ -18,13 +18,21 @@ fold = true                      # create a single symlink for the entire direct
 #     '.*\.conf',
 # ]
 
-# [init]                          # run after install
+# [pre_init]                      # run before install creates links
 # type = 'Shell'
-# content = 'setup.sh'
+# content = 'pre-install.sh'
 
-# [clear]                         # run after removal
+# [post_init]                     # run after install created links
 # type = 'Shell'
-# content = 'cleanup.sh'
+# content = 'post-install.sh'
+
+# [pre_clear]                     # run before remove/clean deletes links
+# type = 'Shell'
+# content = 'pre-clear.sh'
+
+# [post_clear]                    # run after remove/clean deleted links
+# type = 'Shell'
+# content = 'post-clear.sh'
 
 [encrypted]
 enable = false                    # set to true to enable inline encryption

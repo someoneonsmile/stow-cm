@@ -18,10 +18,12 @@ pub use crypto::{decrypt, encrypt};
 pub use init::init;
 pub use install::install;
 pub use list::list;
+use log::info;
 pub use reload::reload;
 pub use remove::remove;
 pub use status::status;
 
+use crate::config::Command;
 use crate::constants::{PACK_ID_ENV, PACK_NAME_ENV, TRACK_FILE_NAME};
 use crate::error::Result;
 use crate::paths::{pack_track_file, stow_cm_state_dir};
@@ -35,6 +37,51 @@ pub(super) fn pack_envs(pack: &Path, pack_name: &str) -> [(&'static str, String)
         (PACK_ID_ENV, util::hash(&pack.to_string_lossy())),
         (PACK_NAME_ENV, pack_name.to_owned()),
     ]
+}
+
+/// 生命周期钩子
+pub(super) enum HookPhase {
+    /// 安装（建链）之前
+    PreInit,
+    /// 安装（建链）之后
+    PostInit,
+    /// 移除（删链）之前
+    PreClear,
+    /// 移除（删链）之后
+    PostClear,
+}
+
+impl HookPhase {
+    fn label(self) -> &'static str {
+        match self {
+            Self::PreInit => "pre_init",
+            Self::PostInit => "post_init",
+            Self::PreClear => "pre_clear",
+            Self::PostClear => "post_clear",
+        }
+    }
+}
+
+/// 执行生命周期钩子，`dry_run` 时只记录将要执行。
+pub(super) fn run_hook(
+    hook: Option<&Command>,
+    phase: HookPhase,
+    pack: &Path,
+    pack_name: &str,
+    dry_run: bool,
+) -> Result<()> {
+    let Some(command) = hook else {
+        return Ok(());
+    };
+    let label = phase.label();
+    if dry_run {
+        info!("would run {label} hook (dry-run)");
+    } else {
+        info!("running {label} hook");
+        command.execute(pack, pack_envs(pack, pack_name))?;
+        info!("{label} hook done");
+    }
+    Ok(())
 }
 
 /// 解析 pack 对应的 track file 路径，消除 `install`/`clean`/`remove` 中的重复逻辑。

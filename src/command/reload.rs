@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::{pack_envs, resolve_track_file};
+use super::{HookPhase, resolve_track_file, run_hook};
 use crate::config::{Config, EncryptedParams};
 use crate::error::Result;
 use crate::executor;
@@ -20,29 +20,23 @@ pub fn reload(config: &Arc<Config>, pack: impl AsRef<Path>, dry_run: bool) -> Re
     let pack_name = config.resolve_pack_name(&pack)?.into_owned();
     info!("reloading");
 
+    run_hook(
+        config.pre_clear.as_ref(),
+        HookPhase::PreClear,
+        &pack,
+        &pack_name,
+        dry_run,
+    )?;
+
     reload_link(config, &pack, dry_run)?;
 
-    // execute the clear script (remove old)
-    if let Some(command) = &config.clear {
-        if dry_run {
-            info!("would run clear script (dry-run)");
-        } else {
-            info!("running clear script");
-            command.execute(&*pack, pack_envs(&pack, &pack_name))?;
-            info!("clear script done");
-        }
-    }
-
-    // execute the init script (install new)
-    if let Some(command) = &config.init {
-        if dry_run {
-            info!("would run init script (dry-run)");
-        } else {
-            info!("running init script");
-            command.execute(&*pack, pack_envs(&pack, &pack_name))?;
-            info!("init script done");
-        }
-    }
+    run_hook(
+        config.post_init.as_ref(),
+        HookPhase::PostInit,
+        &pack,
+        &pack_name,
+        dry_run,
+    )?;
 
     Ok(())
 }

@@ -12,13 +12,21 @@
 #     '.*\.conf',
 # ]
 
-# [init]                          # run after install
+# [pre_init]                      # run before install creates links
 # type = 'Shell'
-# content = 'setup.sh'
+# content = 'pre-install.sh'
 
-# [clear]                         # run after removal
+# [post_init]                     # run after install created links
 # type = 'Shell'
-# content = 'cleanup.sh'
+# content = 'post-install.sh'
+
+# [pre_clear]                     # run before remove/clean deletes links
+# type = 'Shell'
+# content = 'pre-clear.sh'
+
+# [post_clear]                    # run after remove/clean deleted links
+# type = 'Shell'
+# content = 'post-clear.sh'
 
 # [encrypted]                     # inline encryption
 # enable = true                   # must be true to activate

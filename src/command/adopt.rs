@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anyhow::{anyhow, bail};
 use log::info;
 
-use super::{pack_envs, resolve_track_file};
+use super::{HookPhase, resolve_track_file, run_hook};
 use crate::command::init::write_default_config;
 use crate::config::{Config, EncryptedParams};
 use crate::constants::CONFIG_FILE_NAME;
@@ -150,17 +150,24 @@ pub fn adopt(global: &Config, source: &Path, to: &Path, dry_run: bool) -> Result
     });
 
     let install_plan = planner::plan_install(&mut pack_tree, &mut target_tree, &options)?;
+
+    run_hook(
+        config.pre_init.as_ref(),
+        HookPhase::PreInit,
+        &pack,
+        &pack_name,
+        dry_run,
+    )?;
+
     executor::execute_plan(&install_plan, dry_run)?;
 
-    if let Some(command) = &config.init {
-        if dry_run {
-            info!("would run init script (dry-run)");
-        } else {
-            info!("running init script");
-            command.execute(&pack, pack_envs(&pack, &pack_name))?;
-            info!("init script done");
-        }
-    }
+    run_hook(
+        config.post_init.as_ref(),
+        HookPhase::PostInit,
+        &pack,
+        &pack_name,
+        dry_run,
+    )?;
 
     Ok(())
 }

@@ -56,13 +56,21 @@ pub struct Config {
     #[finalize(skip)]
     pub fold: Option<bool>,
 
-    /// init script (option)
+    /// `pre_init` hook (option), executed before install creates links
     #[finalize(skip)]
-    pub init: Option<Command>,
+    pub pre_init: Option<Command>,
 
-    /// clear script (option)
+    /// `post_init` hook (option), executed after install created links
     #[finalize(skip)]
-    pub clear: Option<Command>,
+    pub post_init: Option<Command>,
+
+    /// `pre_clear` hook (option), executed before remove/clean deletes links
+    #[finalize(skip)]
+    pub pre_clear: Option<Command>,
+
+    /// `post_clear` hook (option), executed after remove/clean deleted links
+    #[finalize(skip)]
+    pub post_clear: Option<Command>,
 
     /// encrypted config
     pub encrypted: Option<EncryptedConfig>,
@@ -259,8 +267,10 @@ impl Default for Config {
             ignore: None,
             over: None,
             fold: Some(true),
-            init: None,
-            clear: None,
+            pre_init: None,
+            post_init: None,
+            pre_clear: None,
+            post_clear: None,
             encrypted: Some(EncryptedConfig::default()),
         }
     }
@@ -314,14 +324,14 @@ impl Command {
                 // stdin 句柄在 write_all 完成后自动 drop，EOF 已发送
                 let exit_status = child.wait()?;
                 if !exit_status.success() {
-                    bail!("init/clear script exited with {exit_status}");
+                    bail!("hook script exited with {exit_status}");
                 }
                 return Ok(());
             }
         };
         let exit_status = command.current_dir(wd).envs(envs).status()?;
         if !exit_status.success() {
-            bail!("init/clear script exited with {exit_status}");
+            bail!("hook script exited with {exit_status}");
         }
         Ok(())
     }
@@ -394,8 +404,10 @@ impl SystemInstance for Config {
             ignore: Some(vec![CONFIG_FILE_NAME.to_string()]),
             over: None,
             fold: None,
-            init: None,
-            clear: None,
+            pre_init: None,
+            post_init: None,
+            pre_clear: None,
+            post_clear: None,
             encrypted: None,
         }
     }
@@ -418,8 +430,10 @@ mod test {
             ignore: Some(vec!["a".to_owned()]),
             over: None,
             fold: Some(true),
-            init: None,
-            clear: None,
+            pre_init: None,
+            post_init: None,
+            pre_clear: None,
+            post_clear: None,
             encrypted: None,
         };
         let right = Config {
@@ -429,8 +443,10 @@ mod test {
             ignore: Some(vec!["b".to_owned()]),
             over: Some(vec!["a".to_owned()]),
             fold: Some(true),
-            init: None,
-            clear: None,
+            pre_init: None,
+            post_init: None,
+            pre_clear: None,
+            post_clear: None,
             encrypted: Some(EncryptedConfig::default()),
         };
 
@@ -443,8 +459,10 @@ mod test {
                 ignore: Some(vec!["a".to_owned(), "b".to_owned()]),
                 over: Some(vec!["a".to_owned()]),
                 fold: Some(true),
-                init: None,
-                clear: None,
+                pre_init: None,
+                post_init: None,
+                pre_clear: None,
+                post_clear: None,
                 encrypted: Some(EncryptedConfig::default()),
             },
             left
@@ -459,8 +477,10 @@ mod test {
             ignore: ignore.map(|v| v.into_iter().map(String::from).collect()),
             over: None,
             fold: None,
-            init: None,
-            clear: None,
+            pre_init: None,
+            post_init: None,
+            pre_clear: None,
+            post_clear: None,
             encrypted: None,
         }
     }

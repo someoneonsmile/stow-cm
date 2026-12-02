@@ -5,7 +5,7 @@ use std::sync::Arc;
 use anyhow::{anyhow, bail};
 use log::{info, warn};
 
-use super::{pack_envs, resolve_track_file};
+use super::{HookPhase, resolve_track_file, run_hook};
 use crate::config::{Config, EncryptedParams};
 use crate::error::Result;
 use crate::executor;
@@ -19,18 +19,23 @@ pub fn install(config: &Arc<Config>, pack: impl AsRef<Path>, dry_run: bool) -> R
     let pack_name = config.resolve_pack_name(&pack)?.into_owned();
     info!("installing");
 
+    run_hook(
+        config.pre_init.as_ref(),
+        HookPhase::PreInit,
+        &pack,
+        &pack_name,
+        dry_run,
+    )?;
+
     install_link(config, &pack, dry_run)?;
 
-    // execute the init script
-    if let Some(command) = &config.init {
-        if dry_run {
-            info!("would run init script (dry-run)");
-        } else {
-            info!("running init script");
-            command.execute(&*pack, pack_envs(&pack, &pack_name))?;
-            info!("init script done");
-        }
-    }
+    run_hook(
+        config.post_init.as_ref(),
+        HookPhase::PostInit,
+        &pack,
+        &pack_name,
+        dry_run,
+    )?;
 
     Ok(())
 }
