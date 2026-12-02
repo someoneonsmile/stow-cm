@@ -59,6 +59,20 @@ Exceptions in `clippy.toml`: `allow-unwrap-in-tests` and `allow-expect-in-tests`
 - **Release**: Tag `*.*.*` triggers `release.yml` - builds linux-musl + macOS binaries via `cross`
 - **Nightly**: `workflow_dispatch` on `nightly.yml` - bumps version with date+commit and creates prerelease
 
+## 发版规则
+
+1. 确认 `just ci` 全绿（远端 CI 还会额外跑 `cargo audit`）
+2. 同步改版本号，`Cargo.toml` 与 `aur/PKGBUILD` 必须一致：
+   - `Cargo.toml` 的 `version`
+   - `aur/PKGBUILD` 的 `pkgver`（不带 `v` 前缀，`pkgrel` 复位为 `1`）
+3. 重新生成 AUR 元数据：`just aur-srcinfo`（即 `cd aur && makepkg --printsrcinfo > .SRCINFO`）
+4. 提交：`chore: 发布 vX.Y.Z`
+5. 打 tag 并推送，tag 必须带 `v` 前缀且与 `Cargo.toml` 一致：
+
+   ```bash
+   git tag vX.Y.Z && git push origin vX.Y.Z
+   ```
+
 ## Build-Time Code Generation
 
 `build.rs` generates shell completions (bash, zsh, fish) and man pages via clap_complete and clap_mangen. The `SHELL_HELP_DIR` env var controls output directory. This runs automatically during `cargo build`.
