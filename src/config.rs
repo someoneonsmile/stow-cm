@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command as StdCommand, Stdio};
 
 use anyhow::{Context, anyhow, bail};
+use log::warn;
 use maplit::hashmap;
 use merge::option::{overwrite_none, recurse, with_recurse_strategy};
 use merge::vec::append;
@@ -71,6 +72,22 @@ pub struct Config {
     /// `post_clear` hook (option), executed after remove/clean deleted links
     #[finalize(skip)]
     pub post_clear: Option<Command>,
+
+    /// **Deprecated**: old `init` hook, equivalent to [`Config::post_init`].
+    ///
+    /// Only kept so configs written before the hook split keep working; it is
+    /// mapped to `post_init` when the config is loaded and will be removed in a
+    /// future release. Use `post_init` instead.
+    #[finalize(skip)]
+    pub init: Option<Command>,
+
+    /// **Deprecated**: old `clear` hook, equivalent to [`Config::post_clear`].
+    ///
+    /// Only kept so configs written before the hook split keep working; it is
+    /// mapped to `post_clear` when the config is loaded and will be removed in a
+    /// future release. Use `post_clear` instead.
+    #[finalize(skip)]
+    pub clear: Option<Command>,
 
     /// encrypted config
     pub encrypted: Option<EncryptedConfig>,
@@ -149,10 +166,25 @@ impl Config {
     }
 
     /// Normalize config by finalizing and merging system defaults.
-    /// First processes "!" markers, then merges system instance values.
+    /// First maps deprecated hooks, then processes "!" markers, then merges system instance values.
     pub fn normalize(&mut self) {
+        self.migrate_deprecated_hooks();
         self.finalize();
         self.merge(Config::system());
+    }
+
+    /// 把拆分钩子之前（0.31 之前）的 `init` / `clear` 映射到 `post_init` / `post_clear`。
+    ///
+    /// 旧字段在读取后即被清空，避免继续参与后续合并。新字段优先：
+    /// 两者同时存在时只保留新字段并告警。
+    fn migrate_deprecated_hooks(&mut self) {
+        migrate_deprecated_hook(self.init.take(), &mut self.post_init, "init", "post_init");
+        migrate_deprecated_hook(
+            self.clear.take(),
+            &mut self.post_clear,
+            "clear",
+            "post_clear",
+        );
     }
 
     /// 校验配置中用户不可指定的取值。
@@ -258,6 +290,30 @@ fn expand_path(path: Option<PathBuf>, context: &HashMap<&str, String>) -> Result
         .transpose()
 }
 
+/// 将单个已废弃钩子映射到新字段；新字段已存在时保留新字段并告警。
+fn migrate_deprecated_hook(
+    legacy: Option<Command>,
+    new: &mut Option<Command>,
+    legacy_name: &str,
+    new_name: &str,
+) {
+    let Some(hook) = legacy else {
+        return;
+    };
+    if new.is_some() {
+        warn!(
+            "`{legacy_name}` is deprecated and ignored because `{new_name}` is also set; \
+             remove `{legacy_name}` from your config"
+        );
+    } else {
+        warn!(
+            "`{legacy_name}` is deprecated and will be removed in a future release; \
+             `{legacy_name}` was mapped to `{new_name}`, rename it in your config"
+        );
+        *new = Some(hook);
+    }
+}
+
 impl Default for Config {
     fn default() -> Config {
         Config {
@@ -271,6 +327,8 @@ impl Default for Config {
             post_init: None,
             pre_clear: None,
             post_clear: None,
+            init: None,
+            clear: None,
             encrypted: Some(EncryptedConfig::default()),
         }
     }
@@ -408,6 +466,8 @@ impl SystemInstance for Config {
             post_init: None,
             pre_clear: None,
             post_clear: None,
+            init: None,
+            clear: None,
             encrypted: None,
         }
     }
@@ -434,6 +494,8 @@ mod test {
             post_init: None,
             pre_clear: None,
             post_clear: None,
+            init: None,
+            clear: None,
             encrypted: None,
         };
         let right = Config {
@@ -447,6 +509,8 @@ mod test {
             post_init: None,
             pre_clear: None,
             post_clear: None,
+            init: None,
+            clear: None,
             encrypted: Some(EncryptedConfig::default()),
         };
 
@@ -463,6 +527,8 @@ mod test {
                 post_init: None,
                 pre_clear: None,
                 post_clear: None,
+                init: None,
+                clear: None,
                 encrypted: Some(EncryptedConfig::default()),
             },
             left
@@ -481,6 +547,8 @@ mod test {
             post_init: None,
             pre_clear: None,
             post_clear: None,
+            init: None,
+            clear: None,
             encrypted: None,
         }
     }
@@ -564,5 +632,54 @@ mod test {
             };
             assert!(config.validate().is_ok());
         }
+    }
+
+    #[test]
+    fn legacy_hooks_are_mapped_on_load() {
+        let mut config: Config = toml::from_str(
+            r"
+[init]
+type = 'ShellStr'
+content = 'setup.sh'
+
+[clear]
+type = 'ShellStr'
+content = 'cleanup.sh'
+",
+        )
+        .expect("legacy config must still parse");
+        config.normalize();
+        assert_eq!(
+            config.post_init,
+            Some(super::Command::ShellStr("setup.sh".into()))
+        );
+        assert_eq!(
+            config.post_clear,
+            Some(super::Command::ShellStr("cleanup.sh".into()))
+        );
+        assert_eq!(config.init, None);
+        assert_eq!(config.clear, None);
+    }
+
+    #[test]
+    fn new_hook_wins_over_legacy_hook() {
+        let mut config: Config = toml::from_str(
+            r"
+[init]
+type = 'ShellStr'
+content = 'old.sh'
+
+[post_init]
+type = 'ShellStr'
+content = 'new.sh'
+",
+        )
+        .expect("config with both hooks must parse");
+        config.normalize();
+        assert_eq!(
+            config.post_init,
+            Some(super::Command::ShellStr("new.sh".into()))
+        );
+        assert_eq!(config.init, None);
     }
 }

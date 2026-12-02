@@ -212,6 +212,14 @@ key_path = '/path/to/key'
 # immediately.
 ```
 
+### Migrating from `init` / `clear`
+
+The hook split renamed them: `[init]` → `[post_init]`, `[clear]` → `[post_clear]`
+(execution timing is unchanged — after install / after removal). The old names are still
+read and mapped automatically, but they are **deprecated**: a warning is logged on load,
+and they will be removed in a future release. When both the old and the new name are
+present, the new one wins and the old one is ignored.
+
 ## TODO
 
 - [x] ignore
