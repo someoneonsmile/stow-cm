@@ -118,28 +118,32 @@ pub(crate) fn write_default_config(
         .as_ref()
         .map_or_else(default_pack_target, |p| p.to_string_lossy().to_string());
 
+    let pack_name_line = single_line(pack_name);
+    let raw_target_line = single_line(&raw_target);
+    let resolved_target_line = single_line(&resolved_target);
+
     let content = if let Some(target_path) = target {
         let target_str = target_path.to_string_lossy();
         let differs = target_str.as_ref() != resolved_target;
 
         if differs {
             DEFAULT_TEMPLATE
-                .replace("__PACK_NAME__", pack_name)
+                .replace("__PACK_NAME__", &pack_name_line)
                 .replace(
                     "# target inherits from global config (default: __TARGET_RAW__)\n# target = '__TARGET__'",
                     &format!("target = {}", escape_toml_string(&target_str)),
                 )
         } else {
             DEFAULT_TEMPLATE
-                .replace("__PACK_NAME__", pack_name)
-                .replace("__TARGET_RAW__", &raw_target)
-                .replace("__TARGET__", &resolved_target)
+                .replace("__PACK_NAME__", &pack_name_line)
+                .replace("__TARGET_RAW__", &raw_target_line)
+                .replace("__TARGET__", &resolved_target_line)
         }
     } else {
         DEFAULT_TEMPLATE
-            .replace("__PACK_NAME__", pack_name)
-            .replace("__TARGET_RAW__", &raw_target)
-            .replace("__TARGET__", &resolved_target)
+            .replace("__PACK_NAME__", &pack_name_line)
+            .replace("__TARGET_RAW__", &raw_target_line)
+            .replace("__TARGET__", &resolved_target_line)
     };
 
     fs::write(config_path, &content)
@@ -225,10 +229,16 @@ fn get_target_choice(resolved_target: Option<&String>) -> Result<(String, bool)>
     }
 }
 
+/// 判断能否用 TOML 字面量字符串（单引号）表示：不能含 `'`，也不能含除 tab 外的控制字符。
+fn is_literal_safe(s: &str) -> bool {
+    !s.chars()
+        .any(|c| c == '\'' || (c.is_control() && c != '\t'))
+}
+
 /// 生成 TOML 字符串字面量：优先单引号（路径 / 正则中的反斜杠无需转义）；
-/// 值本身含 `'` 时降级为基本字符串，按 TOML 规则转义。
+/// 值含 `'` 或控制字符时降级为基本字符串，按 TOML 规则转义。
 fn escape_toml_string(s: &str) -> String {
-    if !s.contains('\'') {
+    if is_literal_safe(s) {
         return format!("'{s}'");
     }
     let mut escaped = String::with_capacity(s.len() + 2);
@@ -240,7 +250,7 @@ fn escape_toml_string(s: &str) -> String {
             '\n' => escaped.push_str("\\n"),
             '\r' => escaped.push_str("\\r"),
             '\t' => escaped.push_str("\\t"),
-            c if u32::from(c) < 0x20 => {
+            c if c.is_control() => {
                 let _ = write!(escaped, "\\u{:04X}", u32::from(c));
             }
             c => escaped.push(c),
@@ -250,10 +260,26 @@ fn escape_toml_string(s: &str) -> String {
     escaped
 }
 
+/// 把任意文本压成单行，避免值里的换行 / 控制字符破坏注释行。
+fn single_line(s: &str) -> Cow<'_, str> {
+    if !s.chars().any(|c| c.is_control() && c != '\t') {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(
+        s.chars()
+            .map(|c| if c.is_control() && c != '\t' { ' ' } else { c })
+            .collect(),
+    )
+}
+
 fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
     let mut content = String::new();
 
-    let _ = writeln!(content, "# stow-cm config for {}", meta.pack_name);
+    let _ = writeln!(
+        content,
+        "# stow-cm config for {}",
+        single_line(meta.pack_name)
+    );
 
     if meta.pack_name != meta.default_name {
         let _ = writeln!(content, "name = {}", escape_toml_string(meta.pack_name));
@@ -264,7 +290,8 @@ fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
         let resolved = meta.resolved_target.unwrap_or(meta.target);
         let _ = writeln!(
             content,
-            "# target inherits from global config (default: {raw})\n# target = {}",
+            "# target inherits from global config (default: {})\n# target = {}",
+            single_line(raw),
             escape_toml_string(resolved),
         );
     } else {
@@ -312,7 +339,7 @@ fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::escape_toml_string;
+    use super::{escape_toml_string, single_line};
 
     #[test]
     fn toml_string_literal_prefers_single_quotes() {
@@ -324,5 +351,17 @@ mod tests {
     fn toml_string_literal_escapes_when_value_contains_quote() {
         assert_eq!(escape_toml_string("it's"), "\"it's\"");
         assert_eq!(escape_toml_string("it's \"q\""), "\"it's \\\"q\\\"\"");
+    }
+
+    #[test]
+    fn toml_string_literal_escapes_control_characters() {
+        assert_eq!(escape_toml_string("a\nb"), "\"a\\nb\"");
+        assert_eq!(escape_toml_string("a\u{7f}b"), "\"a\\u007Fb\"");
+    }
+
+    #[test]
+    fn comment_text_is_squashed_to_single_line() {
+        assert_eq!(single_line("a\nb\rc"), "a b c");
+        assert_eq!(single_line("a\tb"), "a\tb");
     }
 }
