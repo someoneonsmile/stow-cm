@@ -192,13 +192,12 @@ fn fold_path(path: &str, max_width: usize) -> String {
     let tail = segments.last().copied().unwrap_or("");
     let middle: String = segments
         .get(1..segments.len().saturating_sub(1))
-        .map(|s| {
+        .map_or_default(|s| {
             s.iter()
                 .map(|seg| seg.chars().take(abbrev_seg_len(seg)).collect::<String>())
                 .collect::<Vec<_>>()
                 .join("/")
-        })
-        .unwrap_or_default();
+        });
     let candidate = if middle.is_empty() {
         format!("{head}/{tail}")
     } else {
