@@ -1,5 +1,9 @@
 # stow-cm config for __PACK_NAME__
 
+# custom pack name (default: pack directory name); replaces ${PACK_NAME}
+# in target / encrypted paths and the init/clear script env
+# name = 'my-pack'
+
 # target inherits from global config (default: __TARGET_RAW__)
 # target = "__TARGET__"
 mode = "symlink"

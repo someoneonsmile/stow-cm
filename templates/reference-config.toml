@@ -1,6 +1,7 @@
 
 # ── Optional Settings ──
 
+# name = 'my-pack'                # custom pack name (default: pack directory name)
 # fold = true                     # create a single symlink for the entire directory (default: on)
 # ignore = [                      # files matching these regex patterns are skipped
 #     '.*\.md',

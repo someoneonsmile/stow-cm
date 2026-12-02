@@ -113,6 +113,11 @@ yay -S stow-cm-nightly-bin
 # PACK_ID: hash of the package path.
 # PACK_NAME: represents the last level of the package path.
 
+# Custom pack name (default: the last level of the pack directory).
+# It replaces ${PACK_NAME} in target / encrypted paths and the init/clear script env.
+# Set it in the pack's stow-cm.toml only — a `name` in the common config is inherited by every pack.
+# name = 'my-pack'
+
 # when target is none both in pack_config and common_config, it will skip link the dir_tree
 # env var support the default value: ${env:-default}
 # target = '~'
