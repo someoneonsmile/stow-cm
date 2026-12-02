@@ -126,8 +126,8 @@ pub(crate) fn write_default_config(
             DEFAULT_TEMPLATE
                 .replace("__PACK_NAME__", pack_name)
                 .replace(
-                    "# target inherits from global config (default: __TARGET_RAW__)\n# target = \"__TARGET__\"",
-                    &format!("target = '{target_str}'"),
+                    "# target inherits from global config (default: __TARGET_RAW__)\n# target = '__TARGET__'",
+                    &format!("target = {}", escape_toml_string(&target_str)),
                 )
         } else {
             DEFAULT_TEMPLATE
@@ -225,12 +225,29 @@ fn get_target_choice(resolved_target: Option<&String>) -> Result<(String, bool)>
     }
 }
 
+/// 生成 TOML 字符串字面量：优先单引号（路径 / 正则中的反斜杠无需转义）；
+/// 值本身含 `'` 时降级为基本字符串，按 TOML 规则转义。
 fn escape_toml_string(s: &str) -> String {
-    if s.contains('\'') {
-        format!("\"{s}\"")
-    } else {
-        format!("'{s}'")
+    if !s.contains('\'') {
+        return format!("'{s}'");
     }
+    let mut escaped = String::with_capacity(s.len() + 2);
+    escaped.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            c if u32::from(c) < 0x20 => {
+                let _ = write!(escaped, "\\u{:04X}", u32::from(c));
+            }
+            c => escaped.push(c),
+        }
+    }
+    escaped.push('"');
+    escaped
 }
 
 fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
@@ -239,7 +256,7 @@ fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
     let _ = writeln!(content, "# stow-cm config for {}", meta.pack_name);
 
     if meta.pack_name != meta.default_name {
-        let _ = writeln!(content, "name = \"{}\"", meta.pack_name);
+        let _ = writeln!(content, "name = {}", escape_toml_string(meta.pack_name));
     }
 
     if meta.target_is_default {
@@ -254,7 +271,7 @@ fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
         let _ = writeln!(content, "target = {}", escape_toml_string(meta.target));
     }
 
-    let _ = writeln!(content, "mode = '{}'", meta.mode);
+    let _ = writeln!(content, "mode = {}", escape_toml_string(meta.mode));
     let _ = writeln!(
         content,
         "# symlink: link per file/dir; copy: duplicate files to target"
@@ -291,4 +308,21 @@ fn write_config(config_path: &Path, meta: &PackMeta<'_>) -> Result<()> {
     })?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_toml_string;
+
+    #[test]
+    fn toml_string_literal_prefers_single_quotes() {
+        assert_eq!(escape_toml_string("~/a b"), "'~/a b'");
+        assert_eq!(escape_toml_string(r"C:\x\y"), r"'C:\x\y'");
+    }
+
+    #[test]
+    fn toml_string_literal_escapes_when_value_contains_quote() {
+        assert_eq!(escape_toml_string("it's"), "\"it's\"");
+        assert_eq!(escape_toml_string("it's \"q\""), "\"it's \\\"q\\\"\"");
+    }
 }

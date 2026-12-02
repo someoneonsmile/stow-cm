@@ -13,17 +13,17 @@
 # ]
 
 # [init]                          # run after install
-# type = "Shell"
-# content = "setup.sh"
+# type = 'Shell'
+# content = 'setup.sh'
 
 # [clear]                         # run after removal
-# type = "Shell"
-# content = "cleanup.sh"
+# type = 'Shell'
+# content = 'cleanup.sh'
 
 # [encrypted]                     # inline encryption
 # enable = true                   # must be true to activate
-# key_path = "/path/to/key"       # required: path to base64-encoded key file
-# encrypted_alg = "ChaCha20-Poly1305"  # ChaCha20-Poly1305 | AES-128-GCM | AES-256-GCM
-# decrypted_path = "${XDG_STATE_HOME:-~/.local/state}/stow-cm/${PACK_ID}/decrypted/"
-# left_boundary = "&{"            # left delimiter for encrypted content blocks
-# right_boundary = "}"            # right delimiter for encrypted content blocks
+# key_path = '/path/to/key'       # required: path to base64-encoded key file
+# encrypted_alg = 'ChaCha20-Poly1305'  # ChaCha20-Poly1305 | AES-128-GCM | AES-256-GCM
+# decrypted_path = '${XDG_STATE_HOME:-~/.local/state}/stow-cm/${PACK_ID}/decrypted/'
+# left_boundary = '&{'            # left delimiter for encrypted content blocks
+# right_boundary = '}'            # right delimiter for encrypted content blocks
